@@ -3,6 +3,7 @@ Point d'entrée principal du projet d'analyse des commandes e-commerce.
 Orchestre la lecture, le nettoyage, l'enrichissement API, l'analyse et l'export.
 """
 
+import pandas as pd
 from traitement.lecture import charger_et_nettoyer
 from traitement.enrichissement import enrichir_donnees
 from traitement.analyse import analyser_donnees
@@ -33,23 +34,25 @@ def afficher_bilan_console(bilan: dict) -> None:
     print("=" * 60)
 
     resultats = bilan["resultats"]
-    stats_np = resultats.get("statistiques_commandes", {})
+    stats_np = resultats.get("statistiques", {})
     if stats_np:
         print("\nINDICATEURS GLOBAUX (NumPy) :")
+        print(f"  - Chiffre d'affaires total  : {stats_np.get('chiffre_affaires_total', 0):.2f} €")
         print(f"  - Panier moyen              : {stats_np.get('panier_moyen', 0):.2f} €")
         print(f"  - Écart-type                : {stats_np.get('ecart_type', 0):.2f} €")
         print(f"  - Commandes > panier moyen  : {stats_np.get('commandes_au_dessus_moyenne', 0)}")
 
-    top_villes = resultats.get("top_5_villes", [])
-    if top_villes:
+    top_villes = resultats.get("top5_villes")
+    if isinstance(top_villes, pd.DataFrame) and not top_villes.empty:
         print("\nCLASSEMENT TOP 5 DES VILLES PAR CHIFFRE D'AFFAIRES :")
         print(f"{'Rang':<6} {'Ville':<20} {'CA Total (€)':<15} {'Population':<12}")
         print("-" * 55)
-        for idx, ville_info in enumerate(top_villes, start=1):
-            nom = ville_info.get("ville", "Inconnue")
-            ca = ville_info.get("ca_total", 0.0)
-            pop = ville_info.get("population", "N/A")
-            print(f"{idx:<6} {nom:<20} {ca:<15.2f} {pop:<12}")
+        for idx, row in enumerate(top_villes.itertuples(index=False), start=1):
+            nom = getattr(row, "ville", "Inconnue")
+            ca = getattr(row, "chiffre_affaires", 0.0)
+            pop = getattr(row, "population", None)
+            pop_str = str(int(pop)) if pd.notna(pop) else "N/A"
+            print(f"{idx:<6} {nom:<20} {ca:<15.2f} {pop_str:<12}")
     print("=" * 60)
 
 
@@ -69,8 +72,9 @@ def main() -> None:
         "resultats": resultats_analyse,
     }
 
-    exporter_resultats(df_enrichi, bilan_complet)
+    fichiers = exporter_resultats(df_enrichi, bilan_complet)
     afficher_bilan_console(bilan_complet)
+    print(f"Exports générés : {fichiers['csv']} et {fichiers['json']}")
 
 
 if __name__ == "__main__":
